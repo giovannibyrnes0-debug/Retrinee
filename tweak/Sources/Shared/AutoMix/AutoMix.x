@@ -7,6 +7,7 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "AutoMix.h"
 #import "SGTransitionFactsInternal.h"
+#import "AutoMixAdaptive.h"
 
 @interface SPTCoreProductState : NSObject
 - (NSString *)stringForKey:(NSString *)key;
@@ -51,15 +52,17 @@ static NSString *describe(SGTransitionSettings s) {
 // crossfade off and keeps the time), but another client or an older version might.
 static const NSInteger kDefaultMilliseconds = 5000;
 
-// Both styles keep crossfade on: Beat-matched falls back to the blend length on a song with no computed transition.
+// All styles keep crossfade on: Beat-matched falls back to the blend length on a song with no computed transition,
+// and Adaptive to the length it chooses for the pair (its first one is this blend length, until a song changes).
 // Called only once the settings have been read, so the write cannot fail.
 static void applyStyle(SGAutoMixStyle style, NSInteger milliseconds) {
-    SGTransitionSettings s = {style == SGAutoMixBeatMatched, YES, milliseconds > 0 ? milliseconds : kDefaultMilliseconds};
+    SGTransitionSettings s = {style != SGAutoMixCrossfade, YES, milliseconds > 0 ? milliseconds : kDefaultMilliseconds};
     SGTransitionSettingsWrite(s);
     SGLog(@"automix: Spotify set to %@", describe(s));
 }
 
 static void startProbe(void);
+static void startAdaptive(void);
 
 void SGAutoMixApply(BOOL on) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -76,6 +79,7 @@ void SGAutoMixApply(BOOL on) {
         }
         applyStyle(SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched), now.milliseconds);
         startProbe();
+        startAdaptive();
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
         SGTransitionSettingsWrite(before);
@@ -94,7 +98,11 @@ void SGAutoMixReconcile(void) {
 
 SGAutoMixStyle SGAutoMixCurrentStyle(void) {
     SGTransitionSettings s;
-    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) return s.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
+    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) {
+        // Adaptive and Beat-matched are the same three Spotify settings; the stored style says which one chose them.
+        if (!s.automix) return SGAutoMixCrossfade;
+        return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched) == SGAutoMixAdaptive ? SGAutoMixAdaptive : SGAutoMixBeatMatched;
+    }
     return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched);
 }
 
@@ -220,6 +228,76 @@ static void startProbe(void) {
     });
 }
 
+#pragma mark - the Adaptive style
+
+// While the Adaptive style is on, each time the playing song or the next one changes (or metadata for either arrives)
+// the crossfade length Spotify reads at its next transition is set again, from the pair's tempo and lengths
+// (AutoMixAdaptive.h). Tempo is read from Spotify's automix.* cue-point metadata, which only some songs carry;
+// without it the length follows the songs' durations. Nothing else is written, the queue and playback are untouched.
+@interface SGAutoMixAdaptiveController : NSObject <SGPlayerStateObserver>
+@end
+
+@implementation SGAutoMixAdaptiveController {
+    NSString *_fromURI, *_toURI;
+    NSUInteger _metadataCount;
+}
+
+static double metadataNumber(NSDictionary *metadata, NSString *key) {
+    id value = metadata[key];
+    if (![value isKindOfClass:NSString.class] && ![value isKindOfClass:NSNumber.class]) return 0;
+    NSScanner *scanner = [NSScanner scannerWithString:[value description]];
+    scanner.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    double n;
+    return [scanner scanDouble:&n] && scanner.isAtEnd && isfinite(n) && n > 0 ? n : 0;
+}
+
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (!SGFlag(SGKeyAutoMix, NO) || SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched) != SGAutoMixAdaptive) return;
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self playerStateDidReport:state]; });
+        return;
+    }
+    id next = [state.future isKindOfClass:NSArray.class] ? state.future.firstObject : nil;
+    Class trackClass = NSClassFromString(@"SPTPlayerTrack");
+    if (![state.track isKindOfClass:trackClass] || ![next isKindOfClass:trackClass]) return;
+    SPTPlayerTrack *from = state.track, *to = next;
+    NSString *fromURI = SGURIString(from.URI), *toURI = SGURIString(to.URI);
+    if (!fromURI.length || !toURI.length) return;
+    NSDictionary *fromMetadata = [from.metadata isKindOfClass:NSDictionary.class] ? from.metadata : @{};
+    NSDictionary *toMetadata = [to.metadata isKindOfClass:NSDictionary.class] ? to.metadata : @{};
+    // Counted rather than compared: a new count is metadata that came after its track, as the probe does it.
+    NSUInteger count = fromMetadata.count + toMetadata.count;
+    if ([fromURI isEqualToString:_fromURI] && [toURI isEqualToString:_toURI] && count == _metadataCount) return;
+    _fromURI = fromURI; _toURI = toURI; _metadataCount = count;
+
+    // The tempo the outgoing song leaves at and the incoming one arrives at, as Spotify's cue points give them.
+    double outTempo = metadataNumber(fromMetadata, @"automix.fade_out_cuepoint.tempo");
+    double inTempo = metadataNumber(toMetadata, @"automix.fade_in_cuepoint.tempo");
+    long milliseconds = SGAdaptiveBlendMilliseconds(outTempo, inTempo, metadataNumber(fromMetadata, @"duration"),
+                                                    metadataNumber(toMetadata, @"duration"));
+    SGTransitionSettings s;
+    if (!SGTransitionSettingsRead(&s) || (s.milliseconds == milliseconds && s.crossfade && s.automix)) return;
+    s.milliseconds = milliseconds;
+    s.crossfade = YES;
+    s.automix = YES;
+    SGTransitionSettingsWrite(s);
+    SGLog(@"automix adaptive: %@ -> %@, tempo %.1f -> %.1f BPM, blend %ld ms", fromURI, toURI, outTempo, inTempo, milliseconds);
+}
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+}
+
+@end
+
+static void startAdaptive(void) {
+    static SGAutoMixAdaptiveController *controller;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        controller = [SGAutoMixAdaptiveController new];
+        SGAddPlayerStateObserver(controller);
+    });
+}
+
 #pragma mark - driver
 
 NSNotificationName const SGTransitionSettingsDidChangeNotification = @"SGTransitionSettingsDidChangeNotification";
@@ -307,6 +385,6 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGLog(@"automix: transition preference API unavailable");
     }
     SGRequireClasses(@[@"SPTCoreProductState"]);
-    if (SGFlag(SGKeyAutoMix, NO)) startProbe();
+    if (SGFlag(SGKeyAutoMix, NO)) { startProbe(); startAdaptive(); }
     dispatch_async(dispatch_get_main_queue(), ^{ SGAutoMixStartTransitionObserver(); });
 }

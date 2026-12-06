@@ -56,10 +56,11 @@ static SGModRow *playerOption(NSString *title, NSString *key) {
 UIViewController *SGAutoMixSettingsPage(void) {
     SGAutoMixPreview *preview = [[SGAutoMixPreview alloc] initWithReading:^SGAutoMixPreviewReading {
         if (!SGFlag(SGKeyAutoMix, NO)) return (SGAutoMixPreviewReading){SGAutoMixPreviewOff, lround(blendSeconds())};
-        SGAutoMixPreviewStyle style = SGAutoMixCurrentStyle() == SGAutoMixBeatMatched ? SGAutoMixPreviewBeatMatched : SGAutoMixPreviewCrossfade;
+        SGAutoMixPreviewStyle style = SGAutoMixCurrentStyle() != SGAutoMixCrossfade ? SGAutoMixPreviewBeatMatched : SGAutoMixPreviewCrossfade;
         return (SGAutoMixPreviewReading){style, lround(blendSeconds())};
     }];
     __weak SGAutoMixPreview *weakPreview = preview;
+    __block __weak SGAutoMixPage *weakPage;   // set once the page is made, for the style row below
 
     SGModRow *toggle = SGOptionRow(SGL(@"settings.automix.title", @"AutoMix"), nil, SGKeyAutoMix);
     toggle.changed = ^(BOOL on) {
@@ -67,11 +68,13 @@ UIViewController *SGAutoMixSettingsPage(void) {
         [weakPreview reload];
     };
 
-    NSArray<NSString *> *styles = @[SGL(@"settings.automix.style.choice.beatmatched", @"Beat-matched"), SGL(@"settings.automix.style.choice.crossfade", @"Crossfade")];
+    NSArray<NSString *> *styles = @[SGL(@"settings.automix.style.choice.beatmatched", @"Beat-matched"), SGL(@"settings.automix.style.choice.crossfade", @"Crossfade"),
+                                    SGL(@"settings.automix.style.choice.adaptive", @"Adaptive (Apple-style)")];
     SGModRow *style = SGMenuRow(SGL(@"settings.automix.style.title", @"Style"), styles, ^NSString *{ return styles[(NSUInteger)SGAutoMixCurrentStyle()]; },
                                 ^(NSInteger index) {
                                     SGAutoMixSetStyle(index);
                                     [weakPreview reload];
+                                    [weakPage refreshVisibility];   // Adaptive hides the Blend length row
                                 });
     style.waitsOn = SGKeyAutoMix;
 
@@ -83,6 +86,8 @@ UIViewController *SGAutoMixSettingsPage(void) {
         },
         ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.automix.blendlength.format", @"%ld s"), lround(value)]; });
     blend.waitsOn = SGKeyAutoMix;
+    // Adaptive chooses the length for every song pair itself, so the one length has nothing to set.
+    blend.visible = ^BOOL { return SGAutoMixCurrentStyle() != SGAutoMixAdaptive; };
 
     NSArray<SGModRow *> *player = @[
         playerOption(SGL(@"settings.automix.showprogress.title", @"Transitions in the progress bar"), SGKeyAutoMixShowProgress),
@@ -91,7 +96,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     ];
 
     // Spotify's Automix covers only some playlists Spotify made; the user's own need its Mix toggle in Spotify's queue or the playlist's ⋯ menu (#52, #74).
-    NSString *note = SGL(@"settings.automix.footer.style", @"Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu.");
+    NSString *note = SGL(@"settings.automix.footer.style", @"Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu. Adaptive adds a blend length chosen for each pair of songs, from their tempo where Spotify gives it and from their lengths otherwise; it does not stretch or re-key a song.");
     if (!SGAutoMixAccountAllows())
         note = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.automix.footer.note", @"AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy."), note];
     SGAutoMixPage *page = [[SGAutoMixPage alloc] initWithTitle:SGL(@"settings.automix.title", @"AutoMix") intro:nil sections:@[
@@ -99,5 +104,6 @@ UIViewController *SGAutoMixSettingsPage(void) {
         SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In the redesigned player. The progress bar and the cover show crossfades only, as Spotify gives no times for a beat-matched blend.")),
     ] footer:nil];
     page.preview = preview;
+    weakPage = page;
     return page;
 }

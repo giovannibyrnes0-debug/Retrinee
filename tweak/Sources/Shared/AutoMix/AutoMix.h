@@ -19,7 +19,10 @@
 // Spotify's [automix, crossfade, crossfade time] from before the switch went on; set only while it is on.
 #define SGKeyAutoMixSaved @"spotifyglass.automix.saved"
 
-typedef NS_ENUM(NSInteger, SGAutoMixStyle) { SGAutoMixBeatMatched, SGAutoMixCrossfade };
+// Adaptive is Spotify's Automix and crossfade on, as Beat-matched is, with the crossfade length chosen again for every
+// song pair from tempo and length (AutoMixAdaptive.h) instead of the one length of the Blend length row. Its value
+// is stored in SGKeyAutoMixStyle, so the two older values keep their meaning.
+typedef NS_ENUM(NSInteger, SGAutoMixStyle) { SGAutoMixBeatMatched, SGAutoMixCrossfade, SGAutoMixAdaptive };
 
 // Spotify's own playback settings, read and written through its preferences object.
 typedef struct {

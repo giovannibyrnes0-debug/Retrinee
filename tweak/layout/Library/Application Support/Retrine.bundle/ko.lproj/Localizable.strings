@@ -706,11 +706,13 @@
 "settings.audioeffects.width.title" = "너비";
 
 "settings.automix.artwork.title" = "믹스에 맞춰 아트워크가 움직임";
+"settings.automix.indicator.accessibility" = "AutoMix 전환 재생 중";
 "settings.automix.blendlength.format" = "%ld초";
 "settings.automix.blendlength.title" = "블렌드 길이";
 "settings.automix.footer.note" = "AutoMix를 사용하려면 Premium이 필요합니다. 무료 계정은 'Premium, 광고 및 개인정보 보호'에서 'Premium 위장'을 켜세요.";
 "settings.automix.footer.style" = "비트 일치는 Spotify가 만든 일부 플레이리스트에만 적용됩니다. 내 플레이리스트는 Spotify 대기열이나 플레이리스트 화면의 ⋯ 메뉴에서 믹스도 켜세요.";
-"settings.automix.player.footer" = "재설계 플레이어에서 적용됩니다. 진행 막대와 커버에는 크로스페이드만 표시됩니다. 비트 일치 전환은 Spotify가 시각을 알려 주지 않기 때문입니다.";
+"settings.automix.player.footer" = "재설계 플레이어에서 적용됩니다. 전환 표시기와 진행 밴드는 시각을 알 수 있는 크로스페이드만 표시합니다. Spotify 비트 일치 믹스는 시각 정보가 없습니다.";
+"settings.automix.indicator.label" = "AutoMix";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld초 블렌드, 비트에 맞춤";
 "settings.automix.preview.beatmatched.title" = "비트 매칭 믹스";
@@ -720,6 +722,8 @@
 "settings.automix.preview.off.title" = "모든 노래가 끝까지 재생됨";
 "settings.automix.showprogress.title" = "진행 막대에 전환 표시";
 "settings.automix.showqueue.title" = "대기열에 전환 표시";
+"settings.automix.showindicator.title" = "전환 표시기 표시";
+"settings.automix.style.choice.adaptive" = "어댑티브 (Apple 스타일)";
 "settings.automix.style.choice.beatmatched" = "비트 일치";
 "settings.automix.style.choice.crossfade" = "크로스페이드";
 "settings.automix.style.title" = "스타일";
@@ -2834,6 +2838,11 @@
 "settings.player.preview.demo_value.format" = "%@, 클립 없을 때: %@";
 "settings.player.queue.blend.crossfade" = "크로스페이드, %ld초";
 "settings.player.queue.blend.spotify" = "Spotify AutoMix";
+"settings.player.queue.blend.plan" = "예정: %@";
+"settings.player.queue.blend.plan.beatmatch" = "비트 매칭 + 베이스 교대";
+"settings.player.queue.blend.plan.lowpass" = "로우패스 스윕";
+"settings.player.queue.blend.plan.loop" = "루프 연장";
+"settings.player.queue.blend.plan.crossfade" = "스마트 크로스페이드";
 "settings.player.queue.empty" = "다음에 재생할 항목이 없습니다.";
 "settings.player.queue.empty_music" = "대기열에 음악이 없습니다.";
 "settings.player.queue.from" = "제공: %@";

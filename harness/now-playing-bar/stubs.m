@@ -18,6 +18,9 @@ SGAppFont SGAppFontDrawn(void) { return sg_harnessFont; }
 __weak UIView *sgr_nowPlayingRoot;
 NSHashTable<UIView *> *sgr_nowPlayingPainted;
 
+NSNotificationName const RTAutoMixStateChanged = @"RTAutoMixStateChanged";
+NSNotificationName const SGAutoMixPlayerOptionsDidChangeNotification = @"SGAutoMixPlayerOptionsDidChangeNotification";
+BOOL SGAutoMixTransitionInProgress(void) { return NO; }
 BOOL SGRedesignedUI(void) { return NO; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 UIColor *SGRAccentColor(void) { return nil; }

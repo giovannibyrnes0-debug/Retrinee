@@ -9,6 +9,7 @@
 @end
 
 NSNotificationName const SGAutoMixTransitionDidChangeNotification = @"SGAutoMixTransitionDidChangeNotification";
+NSNotificationName const RTAutoMixStateChanged = @"RTAutoMixStateChanged";
 
 @interface SGTransitionFacts ()
 - (instancetype)initWithIdentity:(NSArray *)identity kind:(SGTransitionKind)kind
@@ -40,9 +41,15 @@ static SGTransitionFacts *sg_transition;
 static NSDictionary *sg_from, *sg_to;
 static NSArray *sg_identity;
 static SGTransitionSettings sg_settings;
+static SGTransitionFacts *sg_activeTransition;
+static double sg_activeProgress;
 
 SGTransitionFacts *SGAutoMixCurrentTransition(void) {
     return sg_transition;
+}
+
+BOOL SGAutoMixTransitionInProgress(void) {
+    return sg_activeTransition != nil;
 }
 
 static BOOL same(id a, id b) {
@@ -95,6 +102,66 @@ static NSDictionary *metadata(SPTPlayerTrack *track, NSDictionary *previous) {
 static NSString *uid(SPTPlayerTrack *track) {
     id value = [track respondsToSelector:@selector(UID)] ? track.UID : nil;
     return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
+}
+
+static BOOL stateTrackMatches(SPTPlayerTrack *track, NSString *uri, NSString *trackUID) {
+    return [track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] &&
+        [SGURIString(track.URI) isEqual:uri] && same(uid(track), trackUID);
+}
+
+static BOOL sameFacts(SGTransitionFacts *a, SGTransitionFacts *b);
+
+static BOOL transitionProgress(SGTransitionFacts *facts, SPTPlayerState *state, double *progress) {
+    SGTransitionSettings settings;
+    if (!facts || facts.kind != SGTransitionKindCrossfade || !facts.timesKnown ||
+        !SGPlayerPlaybackIsLocal() || !SGTransitionSettingsRead(&settings) ||
+        !settings.crossfade || settings.milliseconds <= 0 || !state.isPlaying || state.isPaused) return NO;
+    double position = state.position;
+    if (!isfinite(position) || position < 0) return NO;
+    if (stateTrackMatches(state.track, facts.fromURI, facts.fromUID) &&
+        facts.outEnd > facts.outStart && position >= facts.outStart && position < facts.outEnd) {
+        *progress = (position - facts.outStart) / (facts.outEnd - facts.outStart);
+        return YES;
+    }
+    if (stateTrackMatches(state.track, facts.toURI, facts.toUID) &&
+        facts.inEnd > facts.inStart && position >= facts.inStart && position < facts.inEnd) {
+        *progress = (position - facts.inStart) / (facts.inEnd - facts.inStart);
+        return YES;
+    }
+    return NO;
+}
+
+static void publishActivity(BOOL active, SGTransitionFacts *facts, double progress) {
+    if (!facts) return;
+    NSDictionary *userInfo = @{
+        @"state": active ? @"transition-started" : @"transition-ended",
+        @"active": @(active),
+        @"progress": @(active ? fmax(0, fmin(1, progress)) : 1),
+        @"fromURI": facts.fromURI,
+        @"fromUID": facts.fromUID ?: NSNull.null,
+        @"toURI": facts.toURI,
+        @"toUID": facts.toUID ?: NSNull.null,
+        @"style": @(facts.kind),
+        @"styleName": @"crossfade",
+        @"duration": @(facts.outEnd - facts.outStart),
+        @"outEnd": @(facts.outEnd),
+        @"inEnd": @(facts.inEnd),
+    };
+    [NSNotificationCenter.defaultCenter postNotificationName:RTAutoMixStateChanged object:nil userInfo:userInfo];
+}
+
+static void refreshActivity(SPTPlayerState *state, SGTransitionFacts *facts) {
+    double progress = 0;
+    SGTransitionFacts *active = nil;
+    if (transitionProgress(sg_activeTransition, state, &progress)) active = sg_activeTransition;
+    else if (transitionProgress(facts, state, &progress)) active = facts;
+
+    if (!sameFacts(sg_activeTransition, active)) {
+        if (sg_activeTransition) publishActivity(NO, sg_activeTransition, sg_activeProgress);
+        sg_activeTransition = active;
+        if (sg_activeTransition) publishActivity(YES, sg_activeTransition, progress);
+    }
+    if (active) sg_activeProgress = progress;
 }
 
 static SGTransitionFacts *derive(NSArray *identity, NSDictionary *from, NSDictionary *to, SGTransitionSettings settings) {
@@ -158,13 +225,17 @@ void SGAutoMixRefreshTransition(void) {
         BOOL samePair = same(sg_identity[0], fromURI) && same(sg_identity[1], fromUID) &&
             same(sg_identity[2], toURI) && same(sg_identity[3], toUID);
         if (samePair && from == sg_from && to == sg_to && settings.automix == sg_settings.automix &&
-            settings.crossfade == sg_settings.crossfade && settings.milliseconds == sg_settings.milliseconds) return;
-        if (!samePair) sg_identity = @[fromURI, fromUID, toURI, toUID];
-        sg_from = from; sg_to = to; sg_settings = settings;
-        facts = derive(sg_identity, from, to, settings);
+            settings.crossfade == sg_settings.crossfade && settings.milliseconds == sg_settings.milliseconds) {
+            facts = sg_transition;
+        } else {
+            if (!samePair) sg_identity = @[fromURI, fromUID, toURI, toUID];
+            sg_from = from; sg_to = to; sg_settings = settings;
+            facts = derive(sg_identity, from, to, settings);
+        }
     } else {
         sg_identity = nil; sg_from = nil; sg_to = nil;
     }
+    refreshActivity(state, facts);
     if (sameFacts(sg_transition, facts)) return;
     sg_transition = facts;
     [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixTransitionDidChangeNotification object:nil];

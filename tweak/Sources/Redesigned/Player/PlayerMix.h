@@ -6,6 +6,7 @@
 //                       over the slider)
 //     the queue         the kind of the next blend over Playing Next's first row (PlayerQueue.m)
 //     the cover         both songs on one stage during the overlap, then the cover back (PlayerArtwork.x lends it)
+//     the indicator     a pill during known-time Crossfades; the mini-player glyph lives in NowPlayingBar.x
 //
 // The band and the stage need the windows' times (`timesKnown`); the queue shows the kind whenever facts exist.
 // Only the playing -> next pair has facts, so only the first row is annotated.

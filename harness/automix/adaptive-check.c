@@ -37,6 +37,11 @@ int main(void) {
     expect("interlude cap", SGAdaptiveBlendMilliseconds(128, 128, 210000, 40000), 6000);
     // a 10 s skit: 15% is 1.5 s, raised to the 2 s floor
     expect("floor", SGAdaptiveBlendMilliseconds(128, 128, 210000, 10000), 2000);
+    expect("planned 4.5 s", SGAdaptivePlanBlendMilliseconds(4.5), 5000);
+    expect("planned minimum", SGAdaptivePlanBlendMilliseconds(0.1), 2000);
+    expect("planned invalid zero", SGAdaptivePlanBlendMilliseconds(0), 0);
+    expect("planned invalid over limit", SGAdaptivePlanBlendMilliseconds(13), 0);
+    expect("planned invalid NaN", SGAdaptivePlanBlendMilliseconds(NAN), 0);
     // always whole seconds within 2..12 s
     for (int bpm = 40; bpm <= 220; bpm += 3)
         for (int ratio = 0; ratio < 4; ratio++) {

@@ -85,6 +85,7 @@ static NSHashTable<UISlider *> *sg_sliders;  // every progress slider laid out, 
 
 @class SGRMixStage;
 static SGRMixStage *sg_mixStage;
+static void updateTransitionIndicator(void);
 typedef struct {
     uint64_t epoch, sequence;
     BOOL positionValid, durationValid;
@@ -368,6 +369,56 @@ void SGRPlayerMixSliderLaidOut(UISlider *slider, BOOL fullPlayer) {
 - (void)setIncomingImage:(UIImage *)image;
 @end
 
+@interface SGRMixTransitionPill : UIView
+@end
+
+@implementation SGRMixTransitionPill {
+    UIImageView *_symbol;
+    UILabel *_label;
+}
+
+- (instancetype)init {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.78];
+    self.layer.cornerRadius = 14;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.clipsToBounds = YES;
+    self.userInteractionEnabled = NO;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitStaticText;
+    self.accessibilityLabel = SGL(@"settings.automix.indicator.accessibility", @"AutoMix transition in progress");
+
+    UIImageSymbolConfiguration *configuration =
+        [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
+    _symbol = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"waveform" withConfiguration:configuration]];
+    _symbol.tintColor = UIColor.whiteColor;
+    _symbol.contentMode = UIViewContentModeScaleAspectFit;
+    _label = [UILabel new];
+    _label.text = SGL(@"settings.automix.indicator.label", @"AutoMix");
+    _label.textColor = UIColor.whiteColor;
+    _label.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
+        scaledFontForFont:[UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]];
+    _label.adjustsFontForContentSizeCategory = YES;
+    [self addSubview:_symbol];
+    [self addSubview:_label];
+    return self;
+}
+
+- (CGSize)intrinsicContentSize {
+    CGSize label = [_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, 20)];
+    return CGSizeMake(8 + 14 + 5 + ceil(label.width) + 8, 28);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _symbol.frame = CGRectMake(8, (self.bounds.size.height - 14) / 2, 14, 14);
+    CGSize label = [_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, 20)];
+    _label.frame = CGRectMake(27, (self.bounds.size.height - ceil(label.height)) / 2,
+                              MAX(0, self.bounds.size.width - 35), ceil(label.height));
+}
+
+@end
+
 @implementation SGRMixStageView {
     UIView *_outgoing;
     UIImageView *_incoming;
@@ -549,6 +600,7 @@ typedef NS_ENUM(NSUInteger, SGRMixPhase) {
 - (void)evaluate;
 - (void)restart;
 - (void)wake;
+- (UIView *)indicatorHostForPage:(SGRMixPage *)page frame:(CGRect *)frame;
 - (void)commandTarget:(SGRCommandIntent)issued;
 - (void)resumeIfReported;
 - (void)occurrenceChanged:(uint64_t)epoch;
@@ -605,6 +657,7 @@ typedef NS_ENUM(NSUInteger, SGRMixPhase) {
             [self endInto:MixReleased];
         }
     }
+    updateTransitionIndicator();
     [self wake];
 }
 
@@ -1013,6 +1066,16 @@ typedef NS_ENUM(NSUInteger, SGRMixPhase) {
     _occurrence = epoch;
     _cancelledSerial = 0;
 }
+
+- (UIView *)indicatorHostForPage:(SGRMixPage *)page frame:(CGRect *)frame {
+    if (_view && _anchor == page && _view.window && !_view.hidden && _view.alpha > 0.01 && _view.superview) {
+        UIView *host = _view.superview;
+        if (frame) *frame = [_view convertRect:_view.bounds toView:host];
+        return host;
+    }
+    if (frame) *frame = page.cover.bounds;
+    return page.cover;
+}
 @end
 
 static void occurrenceChanged(uint64_t epoch) {
@@ -1021,6 +1084,39 @@ static void occurrenceChanged(uint64_t epoch) {
 
 static void acceptStageReport(void) {
     [sg_mixStage resumeIfReported];
+}
+
+static __weak UIView *sg_indicatorHost;
+static SGRMixTransitionPill *sg_indicatorPill;
+
+static void updateTransitionIndicator(void) {
+    if (!SGFlag(SGKeyAutoMixShowIndicator, NO) || !SGAutoMixTransitionInProgress() || !SGRPlayerIsVisible()) {
+        sg_indicatorPill.hidden = YES;
+        return;
+    }
+    UICollectionView *pager = (id)SGRPlayerCoverList();
+    SGRMixPage *page = pager ? SGRPlayerObservePage(pager) : nil;
+    if (!page || !page.cover.window || !sg_mixStage) {
+        sg_indicatorPill.hidden = YES;
+        return;
+    }
+    CGRect coverFrame = CGRectZero;
+    UIView *host = [sg_mixStage indicatorHostForPage:page frame:&coverFrame];
+    if (!host || !host.window || CGRectIsEmpty(coverFrame)) {
+        sg_indicatorPill.hidden = YES;
+        return;
+    }
+    if (!sg_indicatorPill) sg_indicatorPill = [SGRMixTransitionPill new];
+    if (sg_indicatorHost != host) {
+        [sg_indicatorPill removeFromSuperview];
+        sg_indicatorHost = host;
+    }
+    if (sg_indicatorPill.superview != host) [host addSubview:sg_indicatorPill];
+    CGSize size = sg_indicatorPill.intrinsicContentSize;
+    CGPoint origin = CGPointMake(CGRectGetMinX(coverFrame) + 10, CGRectGetMinY(coverFrame) + 10);
+    sg_indicatorPill.frame = (CGRect){origin, size};
+    sg_indicatorPill.hidden = NO;
+    [host bringSubviewToFront:sg_indicatorPill];
 }
 
 static void stageFollows(void) {
@@ -1036,6 +1132,7 @@ void SGRPlayerMixMorphChanged(BOOL hidden) {
 }
 
 void SGRPlayerMixCoverLaidOut(void) {
+    updateTransitionIndicator();
     [sg_mixStage wake];
 }
 
@@ -1048,6 +1145,7 @@ void SGRPlayerMixCoverLaidOut(void) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     reconcile(YES);
     [sg_mixStage readTracks:sg_acceptedState];
+    updateTransitionIndicator();
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     // A new song's length, which the bands are placed by.
@@ -1105,10 +1203,15 @@ static void command(double position, long long relative) {
     // Both are posted on the main thread.
     [center addObserverForName:SGAutoMixTransitionDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         reconcile(NO);
+        updateTransitionIndicator();
+    }];
+    [center addObserverForName:RTAutoMixStateChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        updateTransitionIndicator();
     }];
     [center addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         readOptions();
         bandsChanged();
         [sg_mixStage restart];
+        updateTransitionIndicator();
     }];
 }

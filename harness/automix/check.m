@@ -2,6 +2,7 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/SGTransitionFactsInternal.h"
 #import "Shared/Player/PlayerState.h"
+#import <math.h>
 
 // Real facts implementation, fake immutable Spotify reports. No player commands or preferences setters.
 @interface SPTPlayerTrack ()
@@ -21,6 +22,9 @@
 @property (nonatomic, strong) id contextURI;
 @property (nonatomic, strong) SPTPlayerOptions *options;
 @property (nonatomic, copy) NSArray *future;
+@property (nonatomic, readwrite) BOOL isPaused;
+@property (nonatomic, readwrite) BOOL isPlaying;
+@property (nonatomic, readwrite) double position;
 @end
 @implementation SPTPlayerState
 @end
@@ -54,6 +58,8 @@ static void fixture(void) {
     state.future = @[track(@"spotify:track:b", @"b1", @{@"duration": @"180000"})];
     state.contextURI = @"spotify:playlist:test";
     state.options = [SPTPlayerOptions new];
+    state.isPlaying = YES;
+    state.position = 0;
     settings = (SGTransitionSettings){NO, YES, 5000};
     local = settingsKnown = YES;
     report();
@@ -61,10 +67,16 @@ static void fixture(void) {
 int main(void) {
     @autoreleasepool {
         __block NSUInteger changes = 0;
+        NSMutableArray<NSDictionary *> *activity = [NSMutableArray array];
         [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixTransitionDidChangeNotification
             object:nil queue:nil usingBlock:^(NSNotification *note) {
                 require(NSThread.isMainThread, @"notification on main");
                 changes++;
+            }];
+        [NSNotificationCenter.defaultCenter addObserverForName:RTAutoMixStateChanged object:nil queue:nil
+            usingBlock:^(NSNotification *note) {
+                require(NSThread.isMainThread, @"transition activity notification on main");
+                [activity addObject:note.userInfo];
             }];
         SGAutoMixStartTransitionObserver();
         fixture();
@@ -72,6 +84,45 @@ int main(void) {
         require(facts.kind == SGTransitionKindCrossfade && facts.timesKnown &&
                 facts.outStart == 195 && facts.outEnd == 200 && facts.inStart == 0 && facts.inEnd == 5,
                 @"5000 milliseconds crossfade -> literal seconds");
+        state.position = 194.9;
+        report();
+        require(!SGAutoMixTransitionInProgress() && activity.count == 0,
+                @"no active indicator before the known crossfade window");
+        state.position = 195.1;
+        report();
+        require(SGAutoMixTransitionInProgress() && activity.count == 1 &&
+                [activity.lastObject[@"state"] isEqual:@"transition-started"] &&
+                [activity.lastObject[@"fromURI"] isEqual:@"spotify:track:a"] &&
+                [activity.lastObject[@"toURI"] isEqual:@"spotify:track:b"] &&
+                fabs([activity.lastObject[@"progress"] doubleValue] - 0.02) < 0.001,
+                @"known crossfade start publishes the active pair and measured progress");
+        state.position = 197.5;
+        report();
+        require(SGAutoMixTransitionInProgress() && activity.count == 1,
+                @"position reports do not duplicate transition-start notifications");
+        state.track = state.future.firstObject;
+        state.future = @[track(@"spotify:track:c", @"c1", @{@"duration": @"180000"})];
+        state.position = 2.5;
+        report();
+        require(SGAutoMixTransitionInProgress() && activity.count == 1,
+                @"active transition follows its incoming track after Spotify changes current track");
+        state.position = 5;
+        report();
+        require(!SGAutoMixTransitionInProgress() && activity.count == 2 &&
+                [activity.lastObject[@"state"] isEqual:@"transition-ended"],
+                @"known incoming window end publishes transition-ended");
+        [activity removeAllObjects];
+        fixture();
+        state.position = 195.5;
+        report();
+        require(SGAutoMixTransitionInProgress(), @"crossfade becomes active at its outgoing window");
+        state.isPaused = YES;
+        report();
+        require(!SGAutoMixTransitionInProgress() && activity.count == 2 &&
+                [activity.lastObject[@"state"] isEqual:@"transition-ended"],
+                @"pause ends active transition reporting cleanly");
+        [activity removeAllObjects];
+        facts = SGAutoMixCurrentTransition();
         NSUInteger before = changes;
         report();
         require(SGAutoMixCurrentTransition() == facts && changes == before,
@@ -126,6 +177,10 @@ int main(void) {
         require(facts.kind == SGTransitionKindSpotifyAutomix && !facts.timesKnown &&
                 facts.outStart == 0 && facts.outEnd == 0 && facts.inStart == 0 && facts.inEnd == 0,
                 @"real cue points alone do not expose fade windows (159.403 s is not the boundary)");
+        state.position = 180;
+        report();
+        require(!SGAutoMixTransitionInProgress() && activity.count == 0,
+                @"unknown-time Spotify AutoMix never claims an active transition");
         ((SPTPlayerTrack *)state.future[0]).metadata = @{@"duration": @"232500", @"automix.mode": @"default",
             @"automix.fade_in_cuepoint.position": @"NaN", @"automix.fade_in_cuepoint.tempo": @"142"};
         report();

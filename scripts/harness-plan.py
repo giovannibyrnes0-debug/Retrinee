@@ -53,7 +53,7 @@ HARNESSES = [
     {"name": "Page zoom", "dir": "page-zoom", "theos": True, "weight": 8, "simulator": True,
      "run": "python3 harness/page-zoom/check.py"},
     {"name": "AutoMix facts", "dir": "automix",
-     "run": "sh harness/automix/check.sh"},
+     "run": "sh harness/automix/check.sh && sh harness/automix/core-check.sh"},
     {"name": "Album notes", "dir": "album-notes", "theos": True,
      "run": "bash harness/album-notes/build.sh"},
     {"name": "Album counts", "dir": "album-counts",

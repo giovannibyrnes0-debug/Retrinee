@@ -110,7 +110,7 @@ Imported lyrics, Spicy Lyrics, BiniLyrics, LyricsPlus, Musixmatch, Unison, Deeze
 
 | Feature | What you can do |
 |---|---|
-| Playback and audio | Adjust the graphic EQ, presets, AutoEq headphone corrections, reverb, crossfeed, speed and pitch. Configure Spotify’s Automix and Crossfade on one page. |
+| Playback and audio | Adjust the graphic EQ, presets, AutoEq headphone corrections, reverb, crossfeed, speed and pitch. Configure Spotify’s Automix and Crossfade on one page. AutoMix can analyze available Pixie M4A exports and show a candidate mix plan; Spotify remains in control of playback. |
 | Gestures and vibrations | Use player double-tap zones, AirPods head gestures, control haptics and iOS Music Haptics. |
 | Blocking and privacy | Skip blocked artists and songs. SponsorBlock for podcasts is off by default. Listening stats stay on the device, with controls to block telemetry and remove tracking from shared links. |
 | Ads and Premium state | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells and Spoof Premium together. Hide upsells filters in-app Premium offers. Spoof Premium enables the DJ, SongDNA card and music video options, and adds **Add to Queue** to album pages. |

@@ -829,6 +829,12 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                 if (!result) fail(@"%@", error);
                 return result;
             },
+            @"automix-handoff" : ^NSDictionary *(NSDictionary *p) {
+                NSString *error;
+                NSDictionary *result = SGAutoMixHandoffProbeCommand(p, &error);
+                if (!result) fail(@"%@", error);
+                return result;
+            },
             // Karaoke on or off: sing 1, sing 0.
             @"sing" : ^NSDictionary *(NSDictionary *p) {
                 BOOL on = [(p[@"value"] ?: p[@"arg"]) boolValue];

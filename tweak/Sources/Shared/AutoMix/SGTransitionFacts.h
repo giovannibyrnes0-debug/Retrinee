@@ -30,5 +30,10 @@ typedef NS_ENUM(NSInteger, SGTransitionKind) {
 FOUNDATION_EXPORT SGTransitionFacts * _Nullable SGAutoMixCurrentTransition(void);
 // Main thread, object/userInfo nil. Posted only when the public facts change, including to/from nil.
 FOUNDATION_EXPORT NSNotificationName const SGAutoMixTransitionDidChangeNotification;
+// Main thread. YES only while the reported local player position is within a known Crossfade window.
+FOUNDATION_EXPORT BOOL SGAutoMixTransitionInProgress(void);
+// Main thread, object nil. Analysis publishes analyzing/planned/idle; transition facts publish
+// transition-started/transition-ended with the matching pair and normalized progress.
+FOUNDATION_EXPORT NSNotificationName const RTAutoMixStateChanged;
 
 NS_ASSUME_NONNULL_END

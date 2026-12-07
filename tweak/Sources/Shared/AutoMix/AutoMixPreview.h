@@ -2,7 +2,7 @@
 // drawn as two curves over a beat grid, the outgoing song falling and the incoming one rising, with a title and a
 // subtitle that say it in words. It reads the rows through the page and never writes a setting.
 //
-// The page also holds three options for the redesigned player (Redesigned/Player/PlayerMix.x reads them), here so
+// The page also holds four options for the redesigned player (Redesigned/Player/PlayerMix.x and NowPlayingBar.x read them), here so
 // either side can name them: Shared never imports the redesign.
 //
 // Threading: main thread only.
@@ -12,6 +12,7 @@
 #define SGKeyAutoMixShowProgress @"spotifyglass.automix.show-progress"
 #define SGKeyAutoMixShowQueue @"spotifyglass.automix.show-queue"
 #define SGKeyAutoMixArtwork @"spotifyglass.automix.artwork"
+#define SGKeyAutoMixShowIndicator @"spotifyglass.automix.show-indicator"
 // Posted on the main thread, object nil, after the page stored one of the three.
 extern NSNotificationName const SGAutoMixPlayerOptionsDidChangeNotification;
 

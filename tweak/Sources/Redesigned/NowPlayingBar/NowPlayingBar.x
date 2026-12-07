@@ -40,6 +40,8 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -63,6 +65,8 @@ static __weak UIView *sg_cardArtwork;
 static __weak UIView *sg_videoCover;
 static CGFloat sg_videoRadius;
 static __weak UIView *sg_progress;
+static __weak UIView *sg_mixGlyphHost;
+static UIImageView *sg_mixGlyph;
 static __weak UIViewController *sg_container;
 // The container's view while it stands in the minimized tab bar's row, below the page that holds it.
 static __weak UIView *sg_inline;
@@ -1302,6 +1306,46 @@ BOOL SGRBarInSheet(UIView *view) {
     return NO;
 }
 
+static void updateAutoMixGlyph(void) {
+    UIView *card = sg_card;
+    UIView *artwork = sg_cardArtwork;
+    BOOL show = SGFlag(SGKeyAutoMixShowIndicator, NO) && SGAutoMixTransitionInProgress() &&
+        card.window && artwork && [artwork isDescendantOfView:card] && !SGRBarInSheet(card);
+    if (!show) {
+        sg_mixGlyph.hidden = YES;
+        return;
+    }
+    if (!sg_mixGlyph) {
+        UIImageSymbolConfiguration *configuration =
+            [UIImageSymbolConfiguration configurationWithPointSize:9 weight:UIImageSymbolWeightSemibold];
+        sg_mixGlyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"waveform" withConfiguration:configuration]];
+        sg_mixGlyph.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
+        sg_mixGlyph.tintColor = UIColor.whiteColor;
+        sg_mixGlyph.contentMode = UIViewContentModeScaleAspectFit;
+        sg_mixGlyph.layer.cornerRadius = 9;
+        sg_mixGlyph.clipsToBounds = YES;
+        sg_mixGlyph.userInteractionEnabled = NO;
+        sg_mixGlyph.isAccessibilityElement = YES;
+        sg_mixGlyph.accessibilityTraits = UIAccessibilityTraitStaticText;
+        sg_mixGlyph.accessibilityLabel = SGL(@"settings.automix.indicator.accessibility", @"AutoMix transition in progress");
+    }
+    if (sg_mixGlyphHost != card) {
+        [sg_mixGlyph removeFromSuperview];
+        sg_mixGlyphHost = card;
+    }
+    if (sg_mixGlyph.superview != card) [card addSubview:sg_mixGlyph];
+    CGRect artworkFrame = [artwork convertRect:artwork.bounds toView:card];
+    if (CGRectIsNull(artworkFrame) || CGRectIsEmpty(artworkFrame)) {
+        sg_mixGlyph.hidden = YES;
+        return;
+    }
+    CGFloat side = 18;
+    sg_mixGlyph.frame = CGRectMake(CGRectGetMaxX(artworkFrame) - side - 2,
+                                   CGRectGetMinY(artworkFrame) + 2, side, side);
+    sg_mixGlyph.hidden = NO;
+    [card bringSubviewToFront:sg_mixGlyph];
+}
+
 static void styleNowPlayingBar(UIViewController *container) {
     if (container.isViewLoaded && SGRBarInSheet(container.view)) {
         UIVisualEffectView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
@@ -1368,6 +1412,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         roundView(card, radius);
         restyleCardContent(card);
     }
+    updateAutoMixGlyph();
 
     BOOL made = objc_getAssociatedObject(container.view, &kGlassKey) != nil;
     UIVisualEffectView *glass = SGGlassFor(container.view, &kGlassKey);
@@ -1501,6 +1546,12 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     // Posted on the main thread.
     [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) { showPlayerOptions(); }];
+    for (NSNotificationName name in @[RTAutoMixStateChanged, SGAutoMixPlayerOptionsDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (NSThread.isMainThread) updateAutoMixGlyph();
+            else dispatch_async(dispatch_get_main_queue(), ^{ updateAutoMixGlyph(); });
+        }];
+    }
     SGRequireClasses(@[
         @"_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController",
         @"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController",

@@ -1,6 +1,7 @@
 // Screen dumps for FLEX builds: the visible screen's view tree, served over the phone's loopback
 // and logged when the app goes to the background.
 #import <UIKit/UIKit.h>
+#import "Headers/SPTPlayer.h"
 
 BOOL SGIsDebugBuild(void);
 // The app's SPTEsperantoPlayer, nil until something asked it for its state (PlayerState.x).
@@ -29,6 +30,12 @@ void SGRPlayerShowLandscape(BOOL show);
 NSDictionary *SGLosslessProbe(NSString *verb, NSDictionary *p, NSString **error);
 // Defined in Shared/AutoMix/AutoMix.x: Spotify's Automix and Crossfade settings, read or written.
 NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error);
+NSDictionary *SGAutoMixHandoffProbeCommand(NSDictionary *p, NSString **error);
+NSURL *SGPixieExportURLForTrackURI(NSString *uri, NSError **error);
+NSString *SGURIString(id uri);
+SPTPlayerState *SGPlayerState(void);
+BOOL SGPlayerPlaybackIsLocal(void);
+id SGPlayer(void);
 // Defined in Shared/LyricsPiP/LyricsPiPFrame.m: a lyrics PiP frame (@[current, next, credit]) as PNG, nil on failure.
 NSData *SGLyricsPiPFramePNG(NSArray<NSString *> *content);
 #endif

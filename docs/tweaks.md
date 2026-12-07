@@ -1209,7 +1209,25 @@ Shared:
                   .show-queue (a line above Playing Next naming the blend into the next song) and .artwork (the two
                   covers handed over during the window), all three in Redesigned/Player/PlayerMix.x, drawn only for
                   known times (harness/player/automix-check.sh). Spotify keeps no transition fields written into its
-                  queue from outside (seen on a 9.1.90 phone), so Retrine plans no transitions of its own
+                  queue from outside (seen on a 9.1.90 phone). Retrine does not alter Spotify's playback: the added
+                  RTTrackAnalyzer.c and RTMixPlanner.c analyze and plan only, using an indexed Pixie M4A export when one
+                  exists. SGAutoMixPixieExports.m reads Pixie's export index read-only; it does not read Pixie's encrypted
+                  offline cache and does not support other export formats. SGAutoMixAnalysis.m decodes bounded PCM on a
+                  utility queue, and RTAnalysisCache.m stores source-fingerprinted results in a bounded cache. The
+                  redesigned queue's “Planned: …” label is a candidate plan, not an active transition. Analysis runs
+                  only while AutoMix is enabled, playback is local and active, Low Power Mode is off, and thermal state
+                  is below serious; an unavailable export or failed analysis leaves Spotify unchanged. The portable core
+                  tests run with harness/automix/core-check.sh; the Apple-framework export/cache harness is
+                  harness/automix/analysis-check.sh. The debug-only automix-handoff command in
+                  Diagnostics/AutoMixHandoffSpike.m pauses Spotify, plays four seconds from the current indexed export
+                  through a private AVAudioEngine, then seeks/resumes Spotify. It is a disruptive probe, not production
+                  playback, and has not established a clean audible handoff or Now Playing/Live Activity continuity;
+                  see docs/automix-spike.md. In Adaptive style, a valid analyzed plan can temporarily override
+                  Spotify's three transition preferences for its exact known-time Crossfade pair. The pre-override
+                  values are persisted before the write and restored when that transition ends, AutoMix is disabled,
+                  the pair loses its analysis, the style changes, or a stale override is found on launch
+                  (SGAutoMixPlannedOverride.m; harness/automix/check.sh). This remains a global crossfade-duration
+                  adjustment, not per-track cue-point or audio control. No two-deck engine is implemented.
     SpotifyMetadata/ Spotify's metadata service for features that ask it themselves (SGSpotifyMetadata.h): the signed-in app's own
                   spclient headers, kept only from its requests to https spclient.wg.spotify.com (KaraokeSource.x's
                   rememberHeaders; any other host or http is never kept), sent only back to that host by an ephemeral session

@@ -18,6 +18,8 @@
 #define SGKeyAutoMixStyle @"spotifyglass.automix.style"
 // Spotify's [automix, crossfade, crossfade time] from before the switch went on; set only while it is on.
 #define SGKeyAutoMixSaved @"spotifyglass.automix.saved"
+// The Spotify settings captured immediately before an analyzed Adaptive pair overrides them.
+#define SGKeyAutoMixPlannedOverride @"spotifyglass.automix.adaptive-plan-override"
 
 // Adaptive is Spotify's Automix and crossfade on, as Beat-matched is, with the crossfade length chosen again for every
 // song pair from tempo and length (AutoMixAdaptive.h) instead of the one length of the Blend length row. Its value

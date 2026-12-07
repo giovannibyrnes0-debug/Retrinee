@@ -102,6 +102,7 @@ void SGRHarnessVisibilityLayout(UIView *host);
 void SGRHarnessAppendMixItem(UICollectionView *pager);
 void SGRHarnessSetCoverAnimating(BOOL animating);
 void SGRHarnessSetTransition(SGTransitionFacts *facts);
+void SGRHarnessSetTransitionActive(BOOL active);
 void SGRHarnessSetSpotifySettings(SGTransitionSettings settings);
 NSUInteger SGRHarnessSettingWrites(void);
 NSUInteger SGRHarnessPlayerCommands(void);
@@ -602,6 +603,7 @@ static void countLayoutsAndMoves(Class sliderClass) {
 
 void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIView *initialTilt, UIViewController *background) {
     sg_scriptedClock = YES;
+    setOption(SGKeyAutoMixShowIndicator, NO);
     __block UIView *tilt = initialTilt;
     sg_steps = [NSMutableArray array];
     reportInactiveWhenAsked();
@@ -1176,6 +1178,17 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
     stepUntil(@"stage at 14.6 s", ^BOOL { return stage() != nil; }, ^{
         UIView *on = stage();
         weakStage = on;
+        SGRHarnessSetTransitionActive(YES);
+        check(A, @"indicator option off hides the active pill", viewsOf(window, @"SGRMixTransitionPill").count == 0,
+              @"the transition is active but the option is off");
+        setOption(SGKeyAutoMixShowIndicator, YES);
+        UIView *pill = viewsOf(window, @"SGRMixTransitionPill").firstObject;
+        check(A, @"active known window shows the player pill", pill && !pill.hidden &&
+              [pill.accessibilityLabel isEqualToString:@"AutoMix transition in progress"],
+              pill ? [NSString stringWithFormat:@"pill hidden %d, label %@", pill.hidden, pill.accessibilityLabel] : @"no pill");
+        SGRHarnessSetTransitionActive(NO);
+        check(A, @"ended window hides the player pill", pill.hidden, @"transition-ended notification");
+        setOption(SGKeyAutoMixShowIndicator, NO);
         CGFloat out = on.subviews.firstObject.alpha, in = on.subviews.lastObject.alpha;
         check(A, @"starts with the outgoing window", on && cover.hidden && in > 0 && in < 0.5 && out == 1,
               [NSString stringWithFormat:@"at %.2f s: %@", playing(), coverState()]);

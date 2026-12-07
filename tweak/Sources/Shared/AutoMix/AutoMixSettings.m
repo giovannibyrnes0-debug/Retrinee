@@ -90,6 +90,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     blend.visible = ^BOOL { return SGAutoMixCurrentStyle() != SGAutoMixAdaptive; };
 
     NSArray<SGModRow *> *player = @[
+        playerOption(SGL(@"settings.automix.showindicator.title", @"Show transition indicator"), SGKeyAutoMixShowIndicator),
         playerOption(SGL(@"settings.automix.showprogress.title", @"Transitions in the progress bar"), SGKeyAutoMixShowProgress),
         playerOption(SGL(@"settings.automix.showqueue.title", @"Transitions in the queue"), SGKeyAutoMixShowQueue),
         playerOption(SGL(@"settings.automix.artwork.title", @"Artwork moves with the mix"), SGKeyAutoMixArtwork),
@@ -101,7 +102,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
         note = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.automix.footer.note", @"AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy."), note];
     SGAutoMixPage *page = [[SGAutoMixPage alloc] initWithTitle:SGL(@"settings.automix.title", @"AutoMix") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, style, blend], note),
-        SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In the redesigned player. The progress bar and the cover show crossfades only, as Spotify gives no times for a beat-matched blend.")),
+        SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In the redesigned player. The transition indicator and progress bands show only known-time crossfades; Spotify gives no times for its beat-matched blends.")),
     ] footer:nil];
     page.preview = preview;
     weakPage = page;

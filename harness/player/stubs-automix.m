@@ -3,6 +3,7 @@
 // facts are made by the scenario and posted the way the real cache posts them, on main, only when they change.
 #import <UIKit/UIKit.h>
 #import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/SGAutoMixAnalysis.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGPrefs.h"
 
@@ -48,9 +49,19 @@ void SGRHarnessSetTransition(SGTransitionFacts *facts) {
 // Spotify's settings as its Playback page would leave them, posted the way AutoMix.x's setter hooks post them, on main
 // after the write; the page's writes are counted.
 NSNotificationName const SGTransitionSettingsDidChangeNotification = @"SGTransitionSettingsDidChangeNotification";
+NSNotificationName const RTAutoMixStateChanged = @"RTAutoMixStateChanged";
 static SGTransitionSettings sg_settings = {NO, YES, 5000};
+static BOOL sg_transitionActive;
 static NSUInteger sg_settingWrites;
 NSUInteger SGRHarnessSettingWrites(void) { return sg_settingWrites; }
+BOOL SGAutoMixTransitionInProgress(void) { return sg_transitionActive; }
+void SGRHarnessSetTransitionActive(BOOL active) {
+    sg_transitionActive = active;
+    [NSNotificationCenter.defaultCenter postNotificationName:RTAutoMixStateChanged object:nil userInfo:@{
+        @"state": active ? @"transition-started" : @"transition-ended",
+        @"active": @(active), @"progress": @(active ? 0.25 : 1)
+    }];
+}
 void SGRHarnessSetSpotifySettings(SGTransitionSettings settings) {
     sg_settings = settings;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -69,6 +80,11 @@ SGAutoMixStyle SGAutoMixCurrentStyle(void) {
 void SGAutoMixSetStyle(SGAutoMixStyle style) { sg_settingWrites++; }
 void SGAutoMixSetSeconds(NSInteger seconds) { sg_settingWrites++; }
 BOOL SGAutoMixAccountAllows(void) { return YES; }
+BOOL RTAutoMixPlanForTransition(NSString *fromURI, NSString *fromUID, NSString *toURI, NSString *toUID,
+                                RTMixPlan *plan) {
+    (void)fromURI; (void)fromUID; (void)toURI; (void)toUID; (void)plan;
+    return NO;
+}
 
 NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInteger limit) {
     NSMutableArray<SPTPlayerTrack *> *tracks = [NSMutableArray array];

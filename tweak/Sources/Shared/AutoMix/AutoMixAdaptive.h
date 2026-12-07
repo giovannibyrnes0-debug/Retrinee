@@ -1,4 +1,5 @@
-// The Adaptive style's choice of blend length (AutoMix.x applies it, once per song pair).
+// The Adaptive style's fallback blend length (AutoMix.x applies it, once per song pair). An exact analyzed plan
+// may replace it only when its duration is valid and the transition facts have a known-time Crossfade.
 //
 // Apple Music's AutoMix looks at the music, not a timer. Spotify's player core cannot be asked to time-stretch or
 // re-key a song, so what is done here is the part that can be: the crossfade length is chosen per transition,
@@ -31,6 +32,13 @@ static inline long SGAdaptiveClampWholeSeconds(double milliseconds) {
     if (ms < SGAdaptiveShortestMs) ms = SGAdaptiveShortestMs;
     if (ms > SGAdaptiveLongestMs) ms = SGAdaptiveLongestMs;
     return ms;
+}
+
+// A planned, analyzed transition can replace the metadata heuristic only when its duration is usable.
+// Zero tells the caller to keep the existing adaptive fallback.
+static inline long SGAdaptivePlanBlendMilliseconds(double seconds) {
+    if (!isfinite(seconds) || seconds <= 0 || seconds > SGAdaptiveLongestMs / 1000.0) return 0;
+    return SGAdaptiveClampWholeSeconds(seconds * 1000.0);
 }
 
 static inline long SGAdaptiveBlendMilliseconds(double outTempo, double inTempo, double outDurationMs, double inDurationMs) {

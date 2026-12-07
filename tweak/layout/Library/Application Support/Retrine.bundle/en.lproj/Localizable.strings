@@ -631,8 +631,10 @@
 "settings.automix.blendlength.format" = "%ld s";
 "settings.automix.blendlength.title" = "Blend length";
 "settings.automix.footer.note" = "AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy.";
-"settings.automix.footer.style" = "Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu.";
-"settings.automix.player.footer" = "In the redesigned player. The progress bar and the cover show crossfades only, as Spotify gives no times for a beat-matched blend.";
+"settings.automix.footer.style" = "Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu. Adaptive adds a blend length chosen for each pair of songs, from their tempo where Spotify gives it and from their lengths otherwise; it does not stretch or re-key a song.";
+"settings.automix.indicator.accessibility" = "AutoMix transition in progress";
+"settings.automix.indicator.label" = "AutoMix";
+"settings.automix.player.footer" = "In the redesigned player. The transition indicator and progress bands show only known-time crossfades; Spotify gives no times for its beat-matched blends.";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld s blend, on the beat";
 "settings.automix.preview.beatmatched.title" = "Beat-matched mix";
@@ -640,8 +642,10 @@
 "settings.automix.preview.crossfade.title" = "%ld s crossfade";
 "settings.automix.preview.off.subtitle" = "AutoMix is off";
 "settings.automix.preview.off.title" = "Every song plays to its end";
+"settings.automix.showindicator.title" = "Show transition indicator";
 "settings.automix.showprogress.title" = "Transitions in the progress bar";
 "settings.automix.showqueue.title" = "Transitions in the queue";
+"settings.automix.style.choice.adaptive" = "Adaptive (Apple-style)";
 "settings.automix.style.choice.beatmatched" = "Beat-matched";
 "settings.automix.style.choice.crossfade" = "Crossfade";
 "settings.automix.style.title" = "Style";
@@ -2875,6 +2879,11 @@
 "settings.player.queue.autoplay" = "Autoplay";
 "settings.player.queue.autoplaying" = "Autoplaying similar music";
 "settings.player.queue.blend.crossfade" = "Crossfade, %ld s";
+"settings.player.queue.blend.plan" = "Planned: %@";
+"settings.player.queue.blend.plan.beatmatch" = "Beatmatch + bass swap";
+"settings.player.queue.blend.plan.crossfade" = "Smart crossfade";
+"settings.player.queue.blend.plan.loop" = "Loop extend";
+"settings.player.queue.blend.plan.lowpass" = "Low-pass sweep";
 "settings.player.queue.blend.spotify" = "Spotify AutoMix";
 "settings.player.queue.clear" = "Clear";
 "settings.player.queue.clear_history.message" = "Hide the history shown on this page? Your Spotify history and upcoming songs won't change.";

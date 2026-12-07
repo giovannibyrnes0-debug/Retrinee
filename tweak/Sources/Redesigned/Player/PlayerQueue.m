@@ -22,6 +22,7 @@
 #import "Shared/Player/SleepTimer.h"
 #import "Player.h"
 #import "PlayerMix.h"
+#import "Shared/AutoMix/SGAutoMixAnalysis.h"
 #import "PlayerQueue.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -219,8 +220,25 @@ static NSArray<SPTPlayerTrack *> *queueTracks(NSArray *tracks, NSUInteger limit,
 
 // The blend from the playing song into `next`; nil when the facts say nothing about that pair.
 static NSString *blendInto(SPTPlayerTrack *next) {
+    if (!SGRMixShowsQueue()) return nil;
+    SPTPlayerTrack *current = SGPlayerState().track;
+    NSString *currentURI = SGURIString(current.URI), *nextURI = SGURIString(next.URI);
+    RTMixPlan plan;
+    if (currentURI.length && nextURI.length &&
+        RTAutoMixPlanForTransition(currentURI, SGRPlayerTrackUID(current), nextURI, SGRPlayerTrackUID(next), &plan)) {
+        NSString *style = nil;
+        switch (plan.style) {
+            case RTMixStyleBeatmatchBassSwap: style = SGL(@"settings.player.queue.blend.plan.beatmatch", @"Beatmatch + bass swap"); break;
+            case RTMixStyleLowPassSweep: style = SGL(@"settings.player.queue.blend.plan.lowpass", @"Low-pass sweep"); break;
+            case RTMixStyleLoopExtend: style = SGL(@"settings.player.queue.blend.plan.loop", @"Loop extend"); break;
+            case RTMixStyleSmartCrossfade: style = SGL(@"settings.player.queue.blend.plan.crossfade", @"Smart crossfade"); break;
+            case RTMixStyleUnavailable:
+            case RTMixStyleGapless: break;
+        }
+        if (style) return [NSString stringWithFormat:SGL(@"settings.player.queue.blend.plan", @"Planned: %@"), style];
+    }
     SGTransitionFacts *facts = SGAutoMixCurrentTransition();
-    if (!SGRMixShowsQueue() || !facts || !SGRMixTrackIs(SGPlayerState().track, facts.fromURI, facts.fromUID)
+    if (!facts || !SGRMixTrackIs(current, facts.fromURI, facts.fromUID)
         || !SGRMixTrackIs(next, facts.toURI, facts.toUID)) return nil;
     if (facts.kind == SGTransitionKindSpotifyAutomix) return SGL(@"settings.player.queue.blend.spotify", @"Spotify AutoMix");
     SGTransitionSettings settings;
@@ -862,6 +880,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     // Both are posted on the main thread.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixTransitionDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(showBlend) name:RTAutoMixStateChanged object:nil];
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(refreshBadgeStyle) name:SGRExplicitBadgeDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(suspendQueue) name:UIApplicationWillResignActiveNotification object:nil];

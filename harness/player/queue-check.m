@@ -11,6 +11,7 @@ void SGFixtureTag(UIImage *, NSString *);
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SleepTimer.h"
+#import "Shared/AutoMix/SGAutoMixAnalysis.h"
 #import "Redesigned/Player/PlayerMix.h"
 #import "Redesigned/Player/PlayerQueue.h"
 #import "Redesigned/Player/Player.h"
@@ -171,6 +172,12 @@ UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIConte
     return [UIFont preferredFontForTextStyle:style];
 }
 SGTransitionFacts *SGAutoMixCurrentTransition(void) { return nil; }
+NSNotificationName const RTAutoMixStateChanged = @"queue-test.analysis";
+BOOL RTAutoMixPlanForTransition(NSString *fromURI, NSString *fromUID, NSString *toURI, NSString *toUID,
+                                RTMixPlan *plan) {
+    (void)fromURI; (void)fromUID; (void)toURI; (void)toUID; (void)plan;
+    return NO;
+}
 BOOL SGAutoMixAccountAllows(void) { return YES; }
 void SGAutoMixApply(BOOL on) {
     stubAutoMixApplied = on;

@@ -2,6 +2,20 @@
 
 The current implementation is analysis/planning plus a debug-only handoff probe. It does not render or play an AutoMix transition.
 
+## Where each check runs
+
+| Environment | Checks |
+|---|---|
+| Linux or macOS with a C compiler | `sh harness/automix/core-check.sh`: portable C analyzer, planner, quality-metric predicates, and Adaptive timing. This does not decode M4A, render a transition, or exercise Apple audio APIs. |
+| macOS with Xcode and an iOS Simulator SDK | `sh harness/automix/analysis-check.sh` builds the UIKit/Foundation/SQLite export-index and analysis-cache harness; add a Simulator UDID to install and launch it. Apple-framework builds, `AVAudioFile`, `AVAudioEngine`, MediaPlayer/ActivityKit integration, and simulator-only harnesses require macOS. A simulator is not evidence of iPhone routing, Bluetooth, interruptions, or Spotify handoff behavior. |
+| iPhone with the supported Spotify build and a Pixie-enabled Retrine build | Spotify-private player behavior, the `automix-handoff` diagnostic, actual Pixie M4A decoding/playback, audio-session coexistence, audible transitions, remote/AirPods/lock-screen controls, CarPlay, Live Activity, route changes, interruptions, backgrounding, and final Spotify state. Mark every result **needs device test** until it has been run and recorded on hardware. |
+
+The portable C core is the only AutoMix validation available on Linux. Keep analysis,
+planner, rendering math, and quality-gate measurements free of Apple dependencies so they
+remain testable there; put Apple DSP accelerations behind `#if __APPLE__` with a tested
+plain-C fallback. Objective-C wrappers and Apple frameworks cannot be validated in this
+Linux/Codespaces environment. Do not infer device behavior from a passing portable harness.
+
 ## Step A: analysis and planning
 
 On Linux or macOS, run the portable analyzer/planner tests:

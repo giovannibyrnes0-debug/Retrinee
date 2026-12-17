@@ -10,7 +10,12 @@
 #include <math.h>
 #include <stdbool.h>
 
-static const CGFloat kSGRMinimizeTravel = 24;
+// Apple Music-style asymmetric scroll hysteresis:
+// - Minimizing takes a deliberate downward scroll past the top zone (so small nudges / top bounces never trigger it).
+// - Expanding responds faster on any upward scroll, or immediately upon reaching near the top.
+static const CGFloat kSGRMinimizeDownTravel = 36;
+static const CGFloat kSGRMinimizeUpTravel = 24;
+static const CGFloat kSGRMinimizeTopZone = 24;
 static const CGFloat kSGRMinimizeRange = 120;
 
 typedef struct {
@@ -19,23 +24,23 @@ typedef struct {
 } SGRMinimizeTrack;
 
 // One step of a scroll: `offset` the content offset, `top` and `bottom` the least and most it rests at.
-static inline bool SGRMinimizeStepEx(SGRMinimizeTrack *track, CGFloat offset, CGFloat top, CGFloat bottom, bool expandsOnUp) {
+static inline bool SGRMinimizeStep(SGRMinimizeTrack *track, CGFloat offset, CGFloat top, CGFloat bottom) {
     if (bottom - top < kSGRMinimizeRange) return track->minimized;
     offset = fmin(fmax(offset, top), bottom);
-    if (offset <= top + 1) {
+    if (offset <= top + 10) {
         track->minimized = false;
         track->turn = offset;
-    } else if (!expandsOnUp && track->minimized) {
-        track->turn = fmax(track->turn, offset);
     } else if (track->minimized ? offset > track->turn : offset < track->turn) {
         track->turn = offset;
-    } else if (fabs(offset - track->turn) >= kSGRMinimizeTravel) {
-        track->minimized = !track->minimized;
-        track->turn = offset;
+    } else {
+        CGFloat needed = track->minimized ? kSGRMinimizeUpTravel : kSGRMinimizeDownTravel;
+        if (fabs(offset - track->turn) >= needed) {
+            if (!track->minimized && offset < top + kSGRMinimizeTopZone) {
+                return false;
+            }
+            track->minimized = !track->minimized;
+            track->turn = offset;
+        }
     }
     return track->minimized;
-}
-
-static inline bool SGRMinimizeStep(SGRMinimizeTrack *track, CGFloat offset, CGFloat top, CGFloat bottom) {
-    return SGRMinimizeStepEx(track, offset, top, bottom, true);
 }

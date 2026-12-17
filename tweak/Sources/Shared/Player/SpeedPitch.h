@@ -1,174 +1,30 @@
-// Speed and pitch: two sliders in the more button's menu, done to Spotify's sound, under either look.
-// Nothing here draws on a Spotify screen of its own: the block goes into Spotify's own context menu
-// sheet, and the rest is audio.
-//
-//     SpeedPitchMenu.x   the expandable row and its two sliders, put into Spotify's context menu, and under
-//                        the redesign the Animated artwork switch under them
-//     SpeedPitch.x       speed and pitch done to Spotify's audio, between its mixer and its speaker unit, and
-//                        Spotify's outputs kept apart, one of them the music's (SGPlayerMusicOutput)
-//     SGTimePitch.m      Apple's time and pitch unit, pulling the mixer or working in place
-//
-// Slider choices can persist across launches. SpeedPitchSongs resolves them against per-song settings.
-// Threading: main thread only, except what SGTimePitch.h says runs on the render thread.
 #import <UIKit/UIKit.h>
-#import <AudioToolbox/AudioToolbox.h>
 
-// Whether a context menu sheet is the player's ⋯ card: the first to come up within a few seconds of a tap on
-// the player's more button (SpeedPitchMenu.x watches it under either look); decided once per menu.
-BOOL SGPlayerMenuIsPlayers(UIViewController *menu);
-// The next context menu sheet is the player's ⋯ card, as a tap on the ⋯ would make it: for the redesign's ⋯,
-// whose menu runs Spotify's ⋯ action from code (Redesigned/ContextMenu) and keeps the touch from the ⋯.
-void SGPlayerMenuMarkPlayers(void);
-// Whether the sheet is shown as the system menu instead, unseen under it (Redesigned/ContextMenu), whose own
-// items then stand in for the block, which stays out of it. Defined by the redesign; NO under the native look
-// and once the sheet itself is shown.
-BOOL SGPlayerMenuReplaced(UIViewController *menu);
-// The accepted speed control. Spotify's playbackSpeed reflects only the rate realized on the current route.
+void SGPlayerMenuWatchMoreButton(UIView *button);
+BOOL SGSpeedPitchMenuIsPlayer(UIViewController *menu);
+BOOL SGSpeedPitchMenuSetAccessory(UIViewController *menu, UIView *accessory);
+UIView *SGSpeedPitchPanelMake(void);
+CGFloat SGSpeedPitchPanelHeight(void);
+// What the row says beside its name, the changed speed, pitch and reverb amount, nil while all are normal.
+NSString *SGSpeedPitchSummary(void);
+extern NSNotificationName const SGSpeedPitchChangedNotification;
+// The speed Spotify's sound plays at, 1 when normal.
 double SGPlayerSpeed(void);
+// Scales Spotify's output, 0...1, for the sleep timer's fade; 1 is normal. Set on the main thread, read on the render thread.
+void SGPlayerSetGain(float gain);
+// Pitch-preserving temporary rate multiplier for AutoMix tempo-matching (1.0 when idle); ignored when the user sets Speed/Pitch.
+void SGPlayerSetAutoMixRate(float rate);
 // Whether speed can apply: Spotify's output was taken over when it wired it.
 BOOL SGPlayerSpeedAllowed(void);
 void SGSetPlayerSpeed(double speed);
-// Main thread, after an admitted effective speed change (manual or per-song restore).
-FOUNDATION_EXPORT NSNotificationName const SGPlayerSpeedDidChangeNotification;
-// Semitones Spotify's output is moved by, 0 when it is not.
+// Semitones the Pitch slider moves Spotify's output by, 0 when it does not (always while pitch follows speed).
 float SGPlayerPitch(void);
 void SGSetPlayerPitch(float semitones);
-#define SGKeyRememberSpeedPitch @"spotifyglass.speed.remember"
-#define SGSpeedPitchOutputReady @"spotifyglass.speedPitch.outputReady"
-#define SGSpeedPitchDidRestore @"spotifyglass.speedPitch.didRestore"
-BOOL SGPlayerBeginSpeedHold(double speed);
-void SGPlayerEndSpeedHold(void);
-BOOL SGTrySetPlayerSpeed(double speed);
-BOOL SGTrySetPlayerPitch(float semitones);
-// A manual slider may also accept pitch before the first usable output; restores must wait for admission.
-BOOL SGAcceptManualPlayerPitch(float semitones);
-void SGPlayerEditSpeed(double speed);
-void SGPlayerEditPitch(float pitch);
-void SGPlayerRememberSpeedPitchChanged(BOOL on);
-// Speed and pitch move together, like a record, by resampling rather than the time stretch. On until
-// switched off, from the switch under the two sliders.
-#define SGKeyPitchFollowsSpeed @"spotifyglass.speed.pitchFollows"
-BOOL SGPlayerPitchFollowsSpeed(void);
-BOOL SGSetPlayerPitchFollowsSpeed(BOOL follows);
 // Whether the output could be reached to change its pitch.
 BOOL SGPlayerPitchAvailable(void);
-// The mod's own volume on Spotify's sound, 0 to 1, 1 when normal: the sleep timer's fade (SleepTimer.h).
-// Any thread. The sound moves to it within half a second and never in a step. It scales what the speaker
-// unit plays, in the output's own format, so a Connect device is left as it was, and it
-// does nothing when Spotify's output was never reached (AudioOutputUnitStart not rebound). Not stored.
-void SGPlayerSetGain(float gain);
-// Any thread. Silence final buffers on every output without interrupting their gain envelopes.
-void SGPlayerSetHoldMuted(BOOL muted);
-// Main thread. The render callback applies this deadline to the selected output only.
-uint64_t SGPlayerArmDJMute(NSTimeInterval seconds);
-void SGPlayerEndDJMute(uint64_t token);
-// The audio effects' reverb as the menu sets it, 0 to 100, 0 while it is off. Any amount turns the effects and
-// the reverb on with it; 0 turns the reverb off and leaves the rest of the effects as they were.
-float SGPlayerReverb(void);
-void SGPlayerSetReverb(float amount);
+#define SGKeyPitchFollowsSpeed @"spotifyglass.speedPitch.follows"
+BOOL SGPlayerPitchFollowsSpeed(void);
+void SGSetPlayerPitchFollowsSpeed(BOOL follows);
 
-// The redesign's Animated artwork, switched in the same block: whether the player offers the switch (the
-// redesign is running and its background is Fluid, Animated or Visualizer, the three that share a field),
-// whether it is on, and switching it, which applies at once and is stored as the Background choice (off is
-// Fluid, and from the Visualizer changes nothing). Defined by
-// Redesigned/Player/PlayerMotion.x; NO from the first under the native look.
-BOOL SGPlayerMenuOffersAnimatedArtwork(void);
-BOOL SGPlayerMenuAnimatedArtwork(void);
-void SGPlayerMenuSetAnimatedArtwork(BOOL on);
-// The speed, pitch and reverb sliders and Pitch follows speed, in a popover from `from` (the redesign's ⋯).
-void SGPlayerShowSpeedPitchPanel(UIView *from);
-void SGPlayerStylePanel(UIView *content);
-// A stage between Spotify's mixer and the rest of the chain (Sing's look-ahead, Shared/Sing): it fills the
-// chain's buffers, pulling the mixer through `pull` as much as it likes. NULL passes the mixer straight on.
-// Called on the render thread, and only on the music's output (below) while Spotify's connection to it is taken
-// over (SGPlayerSpeedAllowed). The buffers are in SGPlayerMusicClientFormat's format. With `sounding` set, a pull stops
-// at the first part the mixer marks silent (Spotify has none of its sound there yet), leaves the rest silent unrendered
-// and sets the frames before it; without, every part is rendered, silent or not. `gap` means the mixer
-// supplied sound outside the stage since its last pull; buffered audio from before that gap is obsolete.
-typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding);
-typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context, bool gap);
-void SGPlayerSetStage(SGPlayerStage stage);
-@class SPTPlayerState;
-// Sing's lead, for the own clock -[SPTPlayerState position] keeps away from 1x (SpeedPitch.x): the seconds it holds ahead
-// of what plays now, and the correction it takes off a report. Set once by Sing.x.
-typedef double (*SGPlayerHeldLead)(void);
-typedef double (*SGPlayerLeadOf)(SPTPlayerState *state);
-void SGPlayerSetLeadReaders(SGPlayerHeldLead held, SGPlayerLeadOf of);
-
-// Experimental source selector, before the existing stage. Registered callback code must live for the
-// process lifetime. Called after each successful, non-silent native mixer pull on the music output only.
-// The native mixer is still drained exactly once. data is planar Float32 in the client format; replace
-// a complete span or leave it untouched. No allocation, file I/O, Objective-C or waits here.
-// sourceFrame is an output-local counter, not track position. The caller must prove a recording/frame
-// anchor before enabling replacement. No production caller currently does so.
-typedef void (*SGPlayerSourceSelector)(AudioUnit output, uint64_t epoch, double sourceFrame,
-                                      double sampleRate, UInt32 frames, AudioBufferList *data);
-void SGPlayerSetSourceSelector(SGPlayerSourceSelector selector);
-// Toggle selector demand without detaching or invalidating a retained process-lifetime callback.
-void SGPlayerSetSourceSelectorActive(BOOL active);
-uint64_t SGPlayerSourceEpoch(void);
-// Any thread, including render. Invalidate on every seek/skip/recording occurrence/policy cancellation.
-// Audio-output lifecycle changes also invalidate internally. An already admitted render may finish.
-void SGPlayerInvalidateSource(void);
-// Coalesced off-render callback after SGPlayerInvalidateSource() or first Unknown -> Sounding classification;
-// NULL disables observer work. Callback code must live for the process lifetime.
-typedef void (*SGPlayerSourceInvalidated)(void);
-void SGPlayerSetSourceInvalidatedObserver(SGPlayerSourceInvalidated observer);
-typedef NS_ENUM(NSInteger, SGPlayerSourceState) {
-    SGPlayerSourceStateUnknown = 0,
-    SGPlayerSourceStateSounding = 1,
-    SGPlayerSourceStateSilent = 2,
-};
-// Classification of the selected source, and optionally its current lifetime counter.
-SGPlayerSourceState SGPlayerSourceStatus(uint64_t *lifetime);
-// Atomically consumes a pending Unknown -> Sounding transition and returns its lifetime, or 0.
-uint64_t SGPlayerConsumeFirstSounding(void);
-// Whether the music output is currently in a silent/error pull run.
-BOOL SGPlayerSourceSilent(void);
-
-// The music's output: of the RemoteIO units Spotify runs at once (a chain per sample rate, and voice search's),
-// the one that carries every processor of its sound (speed and pitch, Sing's stage, the audio effects, Music
-// Haptics), NULL until Spotify connects or starts one. Any thread; the render thread compares it with a render
-// notify's unit to process the music's output alone.
-AudioUnit SGPlayerMusicOutput(void);
-// Control-side snapshot; a connected but stopped output is not running.
-BOOL SGPlayerMusicOutputRunning(void);
-// Shared processors, including post-render notifies, must hold this admission
-// for their entire access to render-owned state. False means pass through.
-// Nonblocking, no allocation; End only after a successful Begin. No nesting.
-BOOL SGPlayerBeginProcessing(AudioUnit output);
-void SGPlayerEndProcessing(void);
-// Called under shared admission: effects first, then mandatory per-output
-// control, then the reader. Register once at launch; callbacks never wait.
-typedef void (*SGPlayerOutputProcessor)(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data);
-// Effects receive normalized float lanes, with headroom preserved until output
-// control and final quantization. False leaves the lanes unchanged.
-typedef BOOL (*SGPlayerOutputEffects)(float *left, float *right, UInt32 frames, double sampleRate);
-void SGPlayerSetOutputProcessing(SGPlayerOutputEffects effects, SGPlayerOutputProcessor reader);
-void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects);
-void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader);
-// Control side only. Gain/limiter settings for music outputs, independent of
-// shared-effect admission. Sleep-timer gain remains independent of this switch.
-void SGPlayerSetOutputControl(BOOL on, double gainDB, double thresholdDB, double releaseMS);
-// The format Spotify hands the music's output (its input scope, element 0), the one the stage's buffers are
-// in. NO when there is no such output. Not on the render thread.
-BOOL SGPlayerMusicClientFormat(AudioStreamBasicDescription *format);
-// The settled client format of the selected mixer callback only. For the stage's output watcher.
-BOOL SGPlayerStageFormat(AudioStreamBasicDescription *format);
-// `watcher` is called with the music's output each time it changes (NULL when there is none any more), Spotify
-// starts or stops it, or a format of it changes: the time to read its format, add a render notify to it and start
-// over what was held. Called on Spotify's audio thread or a queue of Shared/Player's, under a lock a dispose
-// waits for, so the unit stays alive through the call; it must not wait on the main thread. NO when
-// Spotify's output cannot be reached at all or every slot is taken. Register from a %ctor; up to five
-// (Audio Effects, Haptics, Sing, the sleep timer and Fluid's spectrum).
-typedef void (*SGPlayerOutputWatcher)(AudioUnit output);
-BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher);
-// A watcher added and removed while running (Fluid's spectrum, only while a moving Smooth field reads it). On
-// either it is called once at once, under the same lock, with the music's output when added and NULL when removed.
-BOOL SGPlayerSetDemandWatcher(SGPlayerOutputWatcher watcher, BOOL on);
-
-#if SG_DRIVER
-// Speed-rebuffer test (FLEX builds): completed runs of silence from the music's mixer so far, and the last one's
-// start (mach time) and length; silentNow while one is running.
-uint64_t SGSpeedProbeSilence(uint64_t *host, double *ms, bool *silentNow);
-#endif
+// Current downstream processing delay, in seconds. Atomic unit ownership; safe off-render.
+double SGPlayerAudioLatency(void);

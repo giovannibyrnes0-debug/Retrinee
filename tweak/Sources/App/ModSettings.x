@@ -289,7 +289,8 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *autoMix = foundBy(pageRow(SGL(@"settings.main.automix.title", @"AutoMix"), @"arrow.triangle.merge", SGColorRGB(0xF05D6C), ^UIViewController *{ return SGAutoMixSettingsPage(); }),
                                 namedFor(@"automix"),
                                 SGL(@"settings.search.automix.keywords", @"automix crossfade gapless transition mix"));
-    autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
+    autoMix.value = ^NSString *{ return SGFlag(SGKeyAutoMix, NO) ? SGAutoMixStatus() : @"Off"; };
+    autoMix.refreshOn = SGAutoMixStatusDidChangeNotification;
     SGModRow *playback = foundBy(pageRow(SGL(@"settings.playback.title", @"Playback & local files"), @"play.square.stack.fill", UIColor.systemIndigoColor,
         ^UIViewController *{ return SGPlaybackSettingsPage(); }), namedFor(@"playback"),
         SGL(@"settings.search.playback.keywords", @"sleep timer blocked artists songs lossless import load ahead prefetch"));

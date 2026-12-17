@@ -1,103 +1,101 @@
-// The AutoMix page (App/ModSettings.x links it from the root, under either look): a preview of the transition the
-// rows make (AutoMixPreview.m), the switch, then the style and the blend length, which read Spotify's own settings
-// and gray out while the switch is off, and, while it is on, the redesigned player's three options.
-// It has no restart note: Spotify's player takes a new setting at the next track change, and the player follows
-// its options at once.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "AutoMix.h"
-#import "AutoMixPreview.h"
 
-// Spotify's own crossfade slider (Settings > Playback) runs from 0, which is off and is the switch here, to 12 s.
-static const double kShortest = 1, kLongest = 12, kUnread = 5;
-
-// The blend length as the slider shows it.
-static double blendSeconds(void) {
-    SGTransitionSettings s;
-    return SGTransitionSettingsRead(&s) ? MAX(kShortest, MIN(kLongest, s.milliseconds / 1000.0)) : kUnread;
-}
-
-@interface SGAutoMixPage : SGModPage
-@property (nonatomic, strong) SGAutoMixPreview *preview;
-@end
-
-@implementation SGAutoMixPage
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.tableView.tableHeaderView = self.preview;
-    // Spotify's Playback page writes the same settings, whether this page shows or not.
-    [NSNotificationCenter.defaultCenter addObserver:self.preview selector:@selector(reload) name:SGTransitionSettingsDidChangeNotification object:nil];
-}
-
-// Handed back to the table only when its size changes: the table lays out again on every handing back.
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width;
-    self.preview.layoutMargins = UIEdgeInsetsMake(0, table.layoutMargins.left, 0, table.layoutMargins.right);
-    CGSize size = CGSizeMake(width, [self.preview heightForWidth:width]);
-    if (CGSizeEqualToSize(self.preview.bounds.size, size)) return;
-    self.preview.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = self.preview;
-}
-
-@end
-
-static SGModRow *playerOption(NSString *title, NSString *key) {
-    SGModRow *row = SGOptionRow(title, nil, key);
-    row.visible = ^BOOL { return SGFlag(SGKeyAutoMix, NO); };
-    row.changed = ^(BOOL on) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
-    };
+static SGModRow *contextRow(NSString *title, NSString *key) {
+    SGModRow *row = SGSwitchRow(title, nil, key);
+    row.waitsOn = SGKeyAutoMix;
+    row.changed = ^(BOOL on) { SGAutoMixSettingsChanged(); };
     return row;
 }
 
+// The server's own config on the two mechanisms this page drives, out of the file Premium.m keeps for a support
+// request: a crossfade that sounds like nothing while these lines say the flags are on is the difference between
+// a config the core ignores and a preference the core never reads.
+static NSString *configLines(void) {
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *file = [[caches URLByAppendingPathComponent:@"spoti.pw/AdBlock" isDirectory:YES] URLByAppendingPathComponent:@"live-config.txt"];
+    NSString *text = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+    if (!text.length) return @"No config recorded yet: Spoof Premium off, or nothing fetched this launch.";
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+        NSString *lower = line.lowercaseString;
+        if (![lower containsString:@"crossfade"] && ![lower containsString:@"automix"] && ![lower containsString:@"gapless"]) continue;
+        [lines addObject:line];
+    }
+    return lines.count ? [lines componentsJoinedByString:@"\n"] : @"The config says nothing about crossfade or automix.";
+}
+
 UIViewController *SGAutoMixSettingsPage(void) {
-    SGAutoMixPreview *preview = [[SGAutoMixPreview alloc] initWithReading:^SGAutoMixPreviewReading {
-        if (!SGFlag(SGKeyAutoMix, NO)) return (SGAutoMixPreviewReading){SGAutoMixPreviewOff, lround(blendSeconds())};
-        SGAutoMixPreviewStyle style = SGAutoMixCurrentStyle() == SGAutoMixBeatMatched ? SGAutoMixPreviewBeatMatched : SGAutoMixPreviewCrossfade;
-        return (SGAutoMixPreviewReading){style, lround(blendSeconds())};
-    }];
-    __weak SGAutoMixPreview *weakPreview = preview;
-
-    SGModRow *toggle = SGOptionRow(SGL(@"settings.automix.title", @"AutoMix"), nil, SGKeyAutoMix);
-    toggle.changed = ^(BOOL on) {
-        SGAutoMixApply(on);
-        [weakPreview reload];
-    };
-
-    NSArray<NSString *> *styles = @[SGL(@"settings.automix.style.choice.beatmatched", @"Beat-matched"), SGL(@"settings.automix.style.choice.crossfade", @"Crossfade")];
-    SGModRow *style = SGMenuRow(SGL(@"settings.automix.style.title", @"Style"), styles, ^NSString *{ return styles[(NSUInteger)SGAutoMixCurrentStyle()]; },
-                                ^(NSInteger index) {
-                                    SGAutoMixSetStyle(index);
-                                    [weakPreview reload];
-                                });
+    SGModRow *enabled = SGOptionRow(@"AutoMix", @"DJ EQ, reverb wash, BPM phrasing & outro trim (Free & Premium)", SGKeyAutoMix);
+    enabled.changed = ^(BOOL on) { SGAutoMixSettingsChanged(); };
+    SGModRow *style = SGChoiceRow(@"Style", nil, SGKeyAutoMixStyle, @[@"Smart AutoMix", @"Crossfade", @"Club DJ"], 0);
+    style.choiceNotes = @[@"BPM/harmonic phrasing + smooth DJ EQ bass-handoff, silk reverb wash and silent-outro trim.",
+                          @"Classic linear crossfade with fixed duration and no DJ effects.",
+                          @"Longer 4–8 bar club blends with deeper bass-swap EQ, richer reverb wash and faster outro trim."];
     style.waitsOn = SGKeyAutoMix;
-
-    SGModRow *blend = SGSliderRow(SGL(@"settings.automix.blendlength.title", @"Blend length"), nil, kShortest, kLongest, 1,
-        ^double { return blendSeconds(); },
-        ^(double value) {
-            SGAutoMixSetSeconds(lround(value));
-            [weakPreview reload];
-        },
-        ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.automix.blendlength.format", @"%ld s"), lround(value)]; });
-    blend.waitsOn = SGKeyAutoMix;
-
-    NSArray<SGModRow *> *player = @[
-        playerOption(SGL(@"settings.automix.showprogress.title", @"Transitions in the progress bar"), SGKeyAutoMixShowProgress),
-        playerOption(SGL(@"settings.automix.showqueue.title", @"Transitions in the queue"), SGKeyAutoMixShowQueue),
-        playerOption(SGL(@"settings.automix.artwork.title", @"Artwork moves with the mix"), SGKeyAutoMixArtwork),
-    ];
-
-    // Spotify's Automix covers only some playlists Spotify made; the user's own need its Mix toggle in Spotify's queue or the playlist's ⋯ menu (#52, #74).
-    NSString *note = SGL(@"settings.automix.footer.style", @"Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu.");
-    if (!SGAutoMixAccountAllows())
-        note = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.automix.footer.note", @"AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy."), note];
-    SGAutoMixPage *page = [[SGAutoMixPage alloc] initWithTitle:SGL(@"settings.automix.title", @"AutoMix") intro:nil sections:@[
-        SGNotedSection(nil, @[toggle, style, blend], note),
-        SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In the redesigned player. The progress bar and the cover show crossfades only, as Spotify gives no times for a beat-matched blend.")),
-    ] footer:nil];
-    page.preview = preview;
-    return page;
+    style.chosen = ^(NSInteger index) { SGAutoMixSettingsChanged(); };
+    SGModRow *length = SGSliderRow(@"Crossfade length", @"Also used when no Spotify transition is available",
+        1, 12, 1, ^double { return SGAutoMixBlendSeconds(); }, ^(double value) {
+            SGSetInt(SGKeyAutoMixLength, (NSInteger)llround(value)); SGAutoMixSettingsChanged();
+        }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f s", value]; });
+    length.waitsOn = SGKeyAutoMix;
+    SGModRow *status = SGStatRow(@"Current playback", ^NSString *{ return SGAutoMixStatus(); });
+    status.refreshOn = SGAutoMixStatusDidChangeNotification;
+    SGModRow *last = SGStatRow(@"Last track change", ^NSString *{
+        return SGAutoMixLastTransition() ?: @"None yet this launch";
+    });
+    last.refreshOn = SGAutoMixStatusDidChangeNotification;
+    SGModRow *apply = SGActionRow(@"Apply to current playback", @"Use this style and duration for the playlist already playing", ^{
+        BOOL applied = SGAutoMixApplyCurrentPlayback();
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:applied ? @"Playback settings applied" : @"AutoMix is waiting"
+            message:applied ? @"The transition happens near the end of the song. Use Preview next transition to jump to its last 15 seconds. Smart blend uses Spotify's plan when one is available; otherwise it crossfades." : SGAutoMixStatus()
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [top presentViewController:alert animated:YES completion:nil];
+    });
+    apply.waitsOn = SGKeyAutoMix;
+    SGModRow *preview = SGActionRow(@"Preview next transition", @"Jump to the last 15 seconds of this song", ^{
+        BOOL started = SGAutoMixPreviewTransition();
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:started ? @"Preview started" : @"Can't preview yet"
+            message:started ? @"The song is moving to its final 15 seconds. Listen for the next song to fade in before this one ends. For a clear comparison, choose Crossfade with a 12-second length."
+                : @"Play a music playlist or album on this iPhone with another song queued. The current song must be longer than 15 seconds."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [top presentViewController:alert animated:YES completion:nil];
+    });
+    preview.waitsOn = SGKeyAutoMix;
+    SGModRow *details = SGStatActionRow(@"Transition details", @"What Spotify has supplied for this song", nil, ^{
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Transition details"
+            message:SGAutoMixTransitionDetails() preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [top presentViewController:alert animated:YES completion:nil];
+    });
+    SGModRow *config = SGStatActionRow(@"Spotify's config", @"Crossfade and automix as the server sent them", nil, ^{
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Crossfade and automix in Spotify's config"
+            message:configLines() preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [top presentViewController:alert animated:YES completion:nil];
+    });
+    return [[SGModPage alloc] initWithTitle:@"AutoMix"
+        intro:@"Restart Spotify after enabling AutoMix, then start playback from a playlist or album. Start playback again after changing the context options."
+        sections:@[
+            SGSection(nil, @[enabled, style, length]),
+            SGNotedSection(@"Apply to", @[
+                contextRow(@"Playlists", SGKeyAutoMixPlaylists), contextRow(@"Albums", SGKeyAutoMixAlbums),
+                contextRow(@"Liked Songs", SGKeyAutoMixLikedSongs), contextRow(@"Artists and radio", SGKeyAutoMixRadio),
+                contextRow(@"Queued songs", SGKeyAutoMixQueue), contextRow(@"Autoplay", SGKeyAutoMixAutoplay),
+            ], @"Other playback keeps Spotify's own settings. Podcasts, audiobooks, local files and ads are left alone."),
+            SGSection(@"Try it", @[apply, preview]),
+            SGSection(@"Status", @[status, last, details, config]),
+        ] footer:@"Spotify supplies beat-matched transitions for supported songs and contexts. The selected crossfade fills gaps where no transition plan is available. Bluetooth works as local playback; a separate Spotify Connect device controls its own playback capabilities."];
 }

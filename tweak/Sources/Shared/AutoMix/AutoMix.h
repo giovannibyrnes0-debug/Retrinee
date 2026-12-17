@@ -1,49 +1,52 @@
-// AutoMix (Mod Settings > AutoMix), under either look: Spotify's own Automix and Crossfade, which its player core
-// does by itself, set from one page. Every write goes through Spotify's preferences object, so Settings >
-// Playback reads the same values. The mod keeps only what Spotify has no setting for: the switch, the style to
-// apply while it is off, and the settings it found when it was turned on.
-//
-// Turning the switch off puts Spotify's three settings back as they were when it was turned on. While it is on,
-// both pages write the same object, so a change made in Spotify's Playback page counts as AutoMix's and goes too.
-//
-//     AutoMix.x           Spotify's product state, captured; the switch's writes, through Shared/SpotifyPrefs;
-//                         the probe, one log line per track change while the switch is on
-//     AutoMixSettings.m   its page
-//     SGTransitionFacts   cached, read-only facts about the playing -> next transition
-#import <UIKit/UIKit.h>
-#import "SGTransitionFacts.h"
+#import <Foundation/Foundation.h>
+
+@class UIViewController;
 
 #define SGKeyAutoMix @"spotifyglass.automix"
-// SGAutoMixStyle, applied as the switch goes on and kept while it is off.
 #define SGKeyAutoMixStyle @"spotifyglass.automix.style"
-// Spotify's [automix, crossfade, crossfade time] from before the switch went on; set only while it is on.
-#define SGKeyAutoMixSaved @"spotifyglass.automix.saved"
+#define SGKeyAutoMixLength @"spotifyglass.automix.length"
+#define SGKeyAutoMixPlaylists @"spotifyglass.automix.playlists"
+#define SGKeyAutoMixAlbums @"spotifyglass.automix.albums"
+#define SGKeyAutoMixLikedSongs @"spotifyglass.automix.likedsongs"
+#define SGKeyAutoMixRadio @"spotifyglass.automix.radio"
+#define SGKeyAutoMixQueue @"spotifyglass.automix.queue"
+#define SGKeyAutoMixAutoplay @"spotifyglass.automix.autoplay"
 
-typedef NS_ENUM(NSInteger, SGAutoMixStyle) { SGAutoMixBeatMatched, SGAutoMixCrossfade };
+typedef NS_ENUM(NSInteger, SGAutoMixStyleMode) {
+    SGAutoMixStyleSmart = 0,
+    SGAutoMixStyleCrossfade = 1,
+    SGAutoMixStyleClub = 2,
+};
 
-// Spotify's own playback settings, read and written through its preferences object.
-typedef struct {
-    BOOL automix;
-    BOOL crossfade;
-    NSInteger milliseconds;   // the crossfade's length; Spotify's slider moves in whole seconds
-} SGTransitionSettings;
+extern NSNotificationName const SGAutoMixStatusDidChangeNotification;
 
-// NO until Spotify has read its user's settings, a few seconds into the launch (SGSpotifyPreferences).
-BOOL SGTransitionSettingsRead(SGTransitionSettings *settings);
-BOOL SGTransitionSettingsWrite(SGTransitionSettings settings);
-// Main thread, object nil: one of the three settings was set, by either page or by Spotify itself.
-FOUNDATION_EXPORT NSNotificationName const SGTransitionSettingsDidChangeNotification;
+BOOL SGAutoMixEnabled(void);
+BOOL SGAutoMixSupportedVersion(NSString *version);
+BOOL SGAutoMixContextAllowed(NSString *uri);
+NSInteger SGAutoMixBlendSeconds(void);
+SGAutoMixStyleMode SGAutoMixStyle(void);
+BOOL SGAutoMixUsesBeatMatching(void);
+double SGAutoMixCurrentBPM(void);
+BOOL SGAutoMixTrackAllowed(NSString *uri, NSString *provider);
+BOOL SGAutoMixHasTransition(NSDictionary *metadata);
+NSDictionary *SGAutoMixContextMetadata(NSString *uri, NSDictionary *metadata);
+id SGAutoMixCopyContext(id context);
+id SGAutoMixCopyRequest(id request, BOOL nested);
+id SGAutoMixForcedFlagValue(NSString *key);
+NSData *SGAutoMixConfiguration(NSData *configuration);
 
-// The switch's work: saves Spotify's settings and applies the style, or puts them back.
-void SGAutoMixApply(BOOL on);
-// Main thread, once Spotify's settings are read: SGAutoMixApply for a switch flipped before they were.
-void SGAutoMixReconcile(void);
-// The style in effect: Spotify's Automix while the switch is on, the stored one while it is off.
-SGAutoMixStyle SGAutoMixCurrentStyle(void);
-void SGAutoMixSetStyle(SGAutoMixStyle style);
-void SGAutoMixSetSeconds(NSInteger seconds);
-// YES on a Premium account, or a Free one under Spoof Premium; YES too before the product state is known.
-BOOL SGAutoMixAccountAllows(void);
-
+void SGAutoMixPreferencesAvailable(id preferences);
+void SGAutoMixPreferenceChanged(id preferences, NSString *key, id value);
+void SGAutoMixPlayerStateChanged(id state);
+void SGAutoMixPlayerAvailable(id player);
+BOOL SGAutoMixApplyCurrentPlayback(void);
+BOOL SGAutoMixPreviewTransition(void);
+void SGAutoMixSettingsChanged(void);
+void SGAutoMixRestorePreferences(void);
+NSString *SGAutoMixStatus(void);
+NSString *SGAutoMixLastTransition(void);   // "time · outgoing selection · song" for an observed track change
+NSString *SGAutoMixTransitionDetails(void);
+// The fade window this playback carries the song into the next one with, in seconds of the song:
+// YES while a window exists, start/end in *outStart/*outEnd and the incoming song's title in *outNext.
+BOOL SGAutoMixMixWindow(double *outStart, double *outEnd, NSString **outNext);
 UIViewController *SGAutoMixSettingsPage(void);
-NSString *SGAutoMixSummary(void);   // On or Off, beside the root page's row
